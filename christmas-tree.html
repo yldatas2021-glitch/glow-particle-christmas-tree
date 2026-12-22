@@ -571,9 +571,9 @@ window.addEventListener('keydown', (e) => {
                 if(introWaiting){ if(fist&&!previousFist) startIntro(); return; }
                 if(fist&&!previousFist&&(STATE.mode==='SCATTER'||STATE.mode==='FOCUS')){setMode('TREE'); return;}
                 if(STATE.mode==='FOCUS'){if(allOpen)setMode('TREE');}
-                else if(pinch&&!previousPinch){triggerPhotoGrab();}
+                else if(pinch){if(!previousPinch)triggerPhotoGrab();}
                 else if(allOpen){setMode('SCATTER');}
-                else if(STATE.mode==='SCATTER'&&!allOpen&&middleOpen&&ringOpen&&pinkyOpen){setMode('TREE');}
+                else if(!pinch&&STATE.mode==='SCATTER'&&!allOpen&&middleOpen&&ringOpen&&pinkyOpen){setMode('TREE');}
             }else{STATE.hand.detected=false;STATE.hand.open=false;STATE.hand.fist=false;STATE.hand.pinch=false;}
         }
 
