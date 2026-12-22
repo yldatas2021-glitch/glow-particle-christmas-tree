@@ -111,7 +111,7 @@
         .cam-retry { position: absolute; top: 2px; left: 2px; display: none; padding: 2px 7px; font-size: 10px; line-height: 1.4;
             color: #020817; background: #62dcff; border: none; border-radius: 3px; cursor: pointer; z-index: 31; font-family: inherit; }
         .cam-retry.show { display: block; }
-        #gesture-hint { position: absolute; bottom: 10px; width: 100%; text-align: center; color: rgba(212,175,55,0.7); font-size: 10px; pointer-events: none; text-shadow: 0 0 5px #000; z-index: 5; }
+        #gesture-hint { position: absolute; bottom: 10px; width: 100%; text-align: center; color: rgba(190,235,255,0.78); font-size: 10px; pointer-events: none; text-shadow: 0 0 5px #000; z-index: 5; }
 
         /* ================= 3. 移动端适配 (v17.6.5-m) ================= */
         #mobile-bar { display: none; }
@@ -208,7 +208,7 @@ const DB_NAME = "GrandTreeDB_v18_LocalPhotos";
             interaction: { rotationSpeed: 1.4, grabRadius: 0.25 }
         };
 
-        const STATE = { mode: 'TREE', focusTarget: null, focusType: 0, hand: { detected: false, x: 0, y: 0, prevX: 0, prevY: 0, open: false, pinch: false, waveGlow: 0, waveSpin: 0 }, rotation: { x: 0, y: 0 }, uiVisible: true, cameraVisible: true };
+        const STATE = { mode: 'SCATTER', focusTarget: null, focusType: 0, hand: { detected: false, x: 0, y: 0, prevX: 0, prevY: 0, open: false, fist: false, pinch: false, waveGlow: 0, waveSpin: 0 }, rotation: { x: 0, y: 0 }, uiVisible: true, cameraVisible: true };
         let manualRotateState = { x: 0, y: 0 };
         const FONT_STYLES = { 'style1': { font: "'Ma Shan Zheng', cursive", spacing: "4px", shadow: "2px 2px 8px rgba(180,50,50,0.8)", transform: "none" }, 'style2': { font: "'Cinzel', serif", spacing: "6px", shadow: "0 0 20px rgba(255,215,0,0.5)", transform: "none" }, 'style3': { font: "'Great Vibes', cursive", spacing: "1px", shadow: "0 0 15px rgba(255,200,255,0.7)", transform: "none" }, 'style4': { font: "'Monoton', cursive", spacing: "1px", shadow: "0 0 10px #fff", transform: "none" }, 'style5': { font: "'Abril Fatface', cursive", spacing: "0px", shadow: "0 5px 15px rgba(0,0,0,0.8)", transform: "none" } };
 
@@ -222,7 +222,7 @@ const DB_NAME = "GrandTreeDB_v18_LocalPhotos";
         function loadMusicFromDB(){if(EXPORTED_DATA && EXPORTED_DATA.music) return Promise.resolve(dataURLtoBlob(EXPORTED_DATA.music)); if(!db)return Promise.resolve(null);return new Promise(r=>{db.transaction('music',"readonly").objectStore('music').get('bgm').onsuccess=e=>r(e.target.result?e.target.result.data:null)});}
         function dataURLtoBlob(dataurl) { var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n); while(n--){ u8arr[n] = bstr.charCodeAt(n); } return new Blob([u8arr], {type:mime}); }
 
-        let scene, camera, renderer, composer, mainGroup, particleSystem=[], photoMeshGroup=new THREE.Group(), snowInstancedMesh, snowDummy=new THREE.Object3D(), snowData=[], clock=new THREE.Clock(), handLandmarker, videoElement, caneTexture, bgmAudio=new Audio(); bgmAudio.loop=true; let isMusicPlaying=false; let bloomEffect=null, starLight=null, meteorGroup=null, meteors=[], introActive=false;
+        let scene, camera, renderer, composer, mainGroup, particleSystem=[], photoMeshGroup=new THREE.Group(), snowInstancedMesh, snowDummy=new THREE.Object3D(), snowData=[], clock=new THREE.Clock(), handLandmarker, videoElement, caneTexture, bgmAudio=new Audio(); bgmAudio.loop=true; let isMusicPlaying=false; let bloomEffect=null, starLight=null, meteorGroup=null, meteors=[], introActive=false, introWaiting=true;
 
         async function init() {
             if (EXPORTED_DATA) {
@@ -250,7 +250,7 @@ const DB_NAME = "GrandTreeDB_v18_LocalPhotos";
             initMediaPipe(); 
             initDraggableTitle();
             
-            startIntro();
+            armIntroGate();
         }
 
         function initDraggableTitle(){const t=document.getElementById('title-container');let d=false,ox=0,oy=0;const start=e=>{const r=t.getBoundingClientRect();d=true;ox=e.clientX-r.left;oy=e.clientY-r.top;t.style.transform='none';t.style.left=r.left+'px';t.style.top=r.top+'px';};const move=e=>{if(!d)return;const w=window.innerWidth,h=window.innerHeight;t.style.left=Math.max(-30,Math.min(w-60,Math.round(e.clientX-ox)))+'px';t.style.top=Math.max(0,Math.min(h-70,Math.round(e.clientY-oy)))+'px';};t.addEventListener('pointerdown',e=>{try{t.setPointerCapture(e.pointerId)}catch(_){};start(e);});t.addEventListener('pointermove',move);['pointerup','pointercancel','pointerleave'].forEach(n=>t.addEventListener(n,()=>{d=false;}));}
@@ -271,14 +271,16 @@ const DB_NAME = "GrandTreeDB_v18_LocalPhotos";
         function refreshHint() {
             const hint = document.getElementById('gesture-hint');
             if (!hint) return;
-            const modeName = STATE.mode === 'TREE' ? '聚合 (圣诞树)' : (STATE.mode === 'SCATTER' ? '散开 (星云)' : '抓取照片');
-            const tip = ' · 张开五指爆开 / 拇指食指闭合放大照片 / 挥手增亮旋转' + ((typeof IS_MOBILE !== 'undefined' && IS_MOBILE) ? ' · 拖动旋转 / 双指缩放' : '');
+            const modeName = introWaiting ? '等待握拳 · 星尘待命' : (STATE.mode === 'TREE' ? '聚合 (圣诞树)' : (STATE.mode === 'SCATTER' ? '散开 (星云)' : '抓取照片'));
+            const tip = introWaiting ? ' · 五指闭合，开始聚合' : ' · 张开五指爆开 / 拇指食指闭合放大照片 / 挥手增亮旋转';
+            const mobileTip = ((typeof IS_MOBILE !== 'undefined' && IS_MOBILE) ? ' · 拖动旋转 / 双指缩放' : '');
             const cam = (typeof camHint === 'function') ? camHint() : '';
-            const text = '状态: ' + modeName + tip + cam;
+            const text = '状态: ' + modeName + tip + mobileTip + cam;
             if (hint.innerText !== text) hint.innerText = text;
         }
 
         window.setMode = function(mode) {
+            if (mode === 'TREE' && introWaiting) { startIntro(); return; }
             STATE.mode = mode;
             STATE.focusTarget = null;
             refreshHint();
@@ -367,10 +369,10 @@ window.addEventListener('keydown', (e) => {
             });
         }
 
-        function initThree() { const c=document.getElementById('canvas-container'); scene=new THREE.Scene(); scene.background=new THREE.Color(CONFIG.colors.bg); scene.fog=new THREE.FogExp2(CONFIG.colors.bg,0.01); camera=new THREE.PerspectiveCamera(42,window.innerWidth/window.innerHeight,0.1,1000); camera.position.set(0,2,CONFIG.camera.z); renderer=new THREE.WebGLRenderer({antialias:!IS_MOBILE,alpha:false,powerPreference:"high-performance"}); renderer.setSize(window.innerWidth,window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio,IS_MOBILE?1.6:2)); renderer.toneMapping=THREE.ReinhardToneMapping; renderer.toneMappingExposure=1.75; c.appendChild(renderer.domElement); mainGroup=new THREE.Group(); scene.add(mainGroup); }
+        function initThree() { const c=document.getElementById('canvas-container'); scene=new THREE.Scene(); scene.background=new THREE.Color(CONFIG.colors.bg); scene.fog=new THREE.FogExp2(CONFIG.colors.bg,0.01); camera=new THREE.PerspectiveCamera(42,window.innerWidth/window.innerHeight,0.1,1000); camera.position.set(0,2,CONFIG.camera.z); renderer=new THREE.WebGLRenderer({antialias:!IS_MOBILE,alpha:false,powerPreference:"high-performance"}); renderer.setSize(window.innerWidth,window.innerHeight); renderer.setPixelRatio(Math.min(window.devicePixelRatio,IS_MOBILE?1.6:2)); renderer.toneMapping=THREE.ReinhardToneMapping; renderer.toneMappingExposure=1.15; c.appendChild(renderer.domElement); mainGroup=new THREE.Group(); scene.add(mainGroup); }
         function setupEnvironment() { const p=new THREE.PMREMGenerator(renderer); scene.environment=p.fromScene(new RoomEnvironment(),0.04).texture; }
-        function setupLights() { scene.add(new THREE.AmbientLight(0x173b78,0.42)); const i=new THREE.PointLight(0x38cfff,3.2,32); i.position.set(0,6,4); mainGroup.add(i); starLight=i; const s1=new THREE.SpotLight(0x37bfff,1500); s1.position.set(28,34,28); s1.angle=0.55; s1.penumbra=0.75; scene.add(s1); const s2=new THREE.SpotLight(0x7b5cff,1100); s2.position.set(-30,18,-30); s2.angle=0.6; s2.penumbra=0.8; scene.add(s2); const f=new THREE.DirectionalLight(0x9adfff,0.45); f.position.set(0,0,50); scene.add(f); }
-        function setupPostProcessing() { const r=new RenderPass(scene,camera); const b=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),1.5,0.7,0.45); b.threshold=0.42; b.strength=IS_MOBILE?0.7:1.05; b.radius=IS_MOBILE?0.55:0.78; bloomEffect=b; composer=new EffectComposer(renderer); composer.addPass(r); composer.addPass(b); }
+        function setupLights() { scene.add(new THREE.AmbientLight(0x173b78,0.16)); const i=new THREE.PointLight(0x38cfff,1.1,28); i.position.set(0,6,4); mainGroup.add(i); starLight=i; const s1=new THREE.SpotLight(0x37bfff,420); s1.position.set(28,34,28); s1.angle=0.55; s1.penumbra=0.75; scene.add(s1); const s2=new THREE.SpotLight(0x7b5cff,260); s2.position.set(-30,18,-30); s2.angle=0.6; s2.penumbra=0.8; scene.add(s2); const f=new THREE.DirectionalLight(0x9adfff,0.18); f.position.set(0,0,50); scene.add(f); }
+        function setupPostProcessing() { const r=new RenderPass(scene,camera); const b=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),0.7,0.42,0.8); b.threshold=0.72; b.strength=IS_MOBILE?0.38:0.52; b.radius=IS_MOBILE?0.28:0.38; bloomEffect=b; composer=new EffectComposer(renderer); composer.addPass(r); composer.addPass(b); }
         function createTextures() { const c=document.createElement('canvas'); c.width=128; c.height=128; const x=c.getContext('2d'); x.fillStyle='#ffffff'; x.fillRect(0,0,128,128); x.fillStyle='#880000'; x.beginPath(); for(let i=-128;i<256;i+=32){x.moveTo(i,0);x.lineTo(i+32,128);x.lineTo(i+16,128);x.lineTo(i-16,0);} x.fill(); caneTexture=new THREE.CanvasTexture(c); caneTexture.wrapS=caneTexture.wrapT=THREE.RepeatWrapping; caneTexture.repeat.set(3,3); }
 
         window.updateSnowSettings=()=> { CONFIG.snow.sizeBase=parseFloat(document.getElementById('slider-snow-size').value); CONFIG.snow.count=parseInt(document.getElementById('slider-snow-count').value); createSnow(); };
@@ -403,18 +405,18 @@ window.addEventListener('keydown', (e) => {
         }
 
         function createParticles() {
-            const sparkGeo=new THREE.IcosahedronGeometry(0.34,1); const diamondGeo=new THREE.OctahedronGeometry(0.46,0);
+            const sparkGeo=new THREE.IcosahedronGeometry(0.13,0); const diamondGeo=new THREE.OctahedronGeometry(0.18,0);
             const mats=[
-                new THREE.MeshStandardMaterial({color:0x5fe8ff,emissive:0x0c8dff,emissiveIntensity:1.7,metalness:0.65,roughness:0.16}),
-                new THREE.MeshStandardMaterial({color:0xb8f5ff,emissive:0x57cfff,emissiveIntensity:2.0,metalness:0.5,roughness:0.12}),
-                new THREE.MeshStandardMaterial({color:0xffdc82,emissive:0xffa928,emissiveIntensity:1.9,metalness:0.7,roughness:0.15}),
-                new THREE.MeshStandardMaterial({color:0x8c73ff,emissive:0x5035ff,emissiveIntensity:1.55,metalness:0.6,roughness:0.2}),
-                new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x9eeaff,emissiveIntensity:2.2,metalness:0.35,roughness:0.1})
+                new THREE.MeshStandardMaterial({color:0x9cf5ff,emissive:0x2cb7ff,emissiveIntensity:1.05,metalness:0.28,roughness:0.28}),
+                new THREE.MeshStandardMaterial({color:0xe8fcff,emissive:0x66dfff,emissiveIntensity:1.25,metalness:0.22,roughness:0.22}),
+                new THREE.MeshStandardMaterial({color:0xffe6a1,emissive:0xffb52e,emissiveIntensity:0.92,metalness:0.38,roughness:0.24}),
+                new THREE.MeshStandardMaterial({color:0xaaa0ff,emissive:0x6a52ff,emissiveIntensity:0.78,metalness:0.3,roughness:0.28}),
+                new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xaeeeff,emissiveIntensity:1.35,metalness:0.12,roughness:0.18})
             ];
-            for(let i=0;i<CONFIG.particles.count;i++){const r=Math.random();const m=new THREE.Mesh(r>0.82?diamondGeo:sparkGeo,mats[Math.floor(Math.random()*mats.length)]);const s=0.38+Math.random()*0.75;m.scale.setScalar(s);m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);mainGroup.add(m);particleSystem.push(new Particle(m,'SPARK',false));}
-            const st=new THREE.Mesh(new THREE.OctahedronGeometry(1.45,1),new THREE.MeshStandardMaterial({color:0xc7f8ff,emissive:0x54dfff,emissiveIntensity:3.2,metalness:0.8,roughness:0.05}));st.position.set(0,CONFIG.particles.treeHeight/2+1.4,0);mainGroup.add(st);mainGroup.add(photoMeshGroup);
+            for(let i=0;i<CONFIG.particles.count;i++){const r=Math.random();const m=new THREE.Mesh(r>0.86?diamondGeo:sparkGeo,mats[Math.floor(Math.random()*mats.length)]);const sc=0.72+Math.random()*1.35;m.scale.setScalar(sc);m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);mainGroup.add(m);particleSystem.push(new Particle(m,'SPARK',false));}
+            const st=new THREE.Mesh(new THREE.IcosahedronGeometry(0.52,1),new THREE.MeshStandardMaterial({color:0xe9ffff,emissive:0xa5f1ff,emissiveIntensity:1.65,metalness:0.3,roughness:0.08}));st.position.set(0,CONFIG.particles.treeHeight/2+1.4,0);mainGroup.add(st);mainGroup.add(photoMeshGroup);
         }
-        function createDust(){const g=new THREE.TetrahedronGeometry(0.08,0);const m=new THREE.MeshBasicMaterial({color:0x77dfff,transparent:true,opacity:0.86});for(let i=0;i<CONFIG.particles.dustCount;i++){const ms=new THREE.Mesh(g,m);ms.scale.setScalar(0.5+Math.random());mainGroup.add(ms);particleSystem.push(new Particle(ms,'DUST',true));}}
+        function createDust(){const g=new THREE.TetrahedronGeometry(0.045,0);const m=new THREE.MeshBasicMaterial({color:0xb9efff,transparent:true,opacity:0.72});for(let i=0;i<CONFIG.particles.dustCount;i++){const ms=new THREE.Mesh(g,m);ms.scale.setScalar(0.5+Math.random());mainGroup.add(ms);particleSystem.push(new Particle(ms,'DUST',true));}}
         function createDefaultPhotos(){const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');x.fillStyle='#020817';x.fillRect(0,0,512,512);x.strokeStyle='#eebb66';x.lineWidth=15;x.strokeRect(20,20,472,472);x.font='500 60px Times New Roman';x.fillStyle='#eebb66';x.textAlign='center';x.fillText("JOYEUX",256,230);x.fillText("NOEL",256,300);createPhotoTexture(c.toDataURL(),'default');}
         function createPhotoTexture(b,id){
             const img=new Image();
@@ -551,10 +553,38 @@ window.addEventListener('keydown', (e) => {
         let lvt=-1,lastDetect=0;async function predictWebcam(){if(videoElement&&handLandmarker&&videoElement.readyState>=2&&videoElement.currentTime!==lvt){const now=performance.now();if(now-lastDetect>=(IS_MOBILE?70:33)){lastDetect=now;lvt=videoElement.currentTime;try{const r=handLandmarker.detectForVideo(videoElement,now);processGestures(r);refreshHint();document.getElementById('cam-status').classList.toggle('active',r.landmarks.length>0);}catch(e){console.warn(e);}}}requestAnimationFrame(predictWebcam);}
         function handDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z||0);}
         function fingerOpen(lm,tip,pip){return handDistance(lm[tip],lm[0])>handDistance(lm[pip],lm[0])*1.12;}
-        function processGestures(r){if(r.landmarks&&r.landmarks.length>0){const lm=r.landmarks[0];STATE.hand.detected=true;const nx=(lm[9].x-0.5)*2, ny=(lm[9].y-0.5)*2;const dx=nx-STATE.hand.prevX;STATE.hand.prevX=nx;STATE.hand.prevY=ny;STATE.hand.x=nx;STATE.hand.y=ny;const thumbOpen=handDistance(lm[4],lm[0])>handDistance(lm[3],lm[0])*1.08;const indexOpen=fingerOpen(lm,8,6),middleOpen=fingerOpen(lm,12,10),ringOpen=fingerOpen(lm,16,14),pinkyOpen=fingerOpen(lm,20,18);const allOpen=thumbOpen&&indexOpen&&middleOpen&&ringOpen&&pinkyOpen;const pinch=handDistance(lm[4],lm[8])<0.085&&middleOpen&&ringOpen&&pinkyOpen;STATE.hand.open=allOpen;STATE.hand.pinch=pinch;if(Math.abs(dx)>0.045){STATE.hand.waveGlow=1;STATE.hand.waveSpin=Math.min(1.8,STATE.hand.waveSpin+0.55);}if(STATE.mode==='FOCUS'){if(allOpen)setMode('TREE');}else if(pinch){triggerPhotoGrab();}else if(allOpen){setMode('SCATTER');}else if(STATE.mode==='SCATTER'&&!allOpen&&middleOpen&&ringOpen&&pinkyOpen){setMode('TREE');}}else{STATE.hand.detected=false;STATE.hand.open=false;STATE.hand.pinch=false;}}
+        function processGestures(r){
+            if(r.landmarks&&r.landmarks.length>0){
+                const lm=r.landmarks[0]; STATE.hand.detected=true;
+                const nx=(lm[9].x-0.5)*2, ny=(lm[9].y-0.5)*2, dx=nx-STATE.hand.prevX;
+                STATE.hand.prevX=nx; STATE.hand.prevY=ny; STATE.hand.x=nx; STATE.hand.y=ny;
+                const thumbOpen=handDistance(lm[4],lm[0])>handDistance(lm[3],lm[0])*1.08;
+                const thumbClosed=handDistance(lm[4],lm[9])<0.24;
+                const indexOpen=fingerOpen(lm,8,6), middleOpen=fingerOpen(lm,12,10), ringOpen=fingerOpen(lm,16,14), pinkyOpen=fingerOpen(lm,20,18);
+                const allOpen=thumbOpen&&indexOpen&&middleOpen&&ringOpen&&pinkyOpen;
+                const fist=!thumbOpen&&thumbClosed&&!indexOpen&&!middleOpen&&!ringOpen&&!pinkyOpen;
+                const pinch=handDistance(lm[4],lm[8])<0.085&&middleOpen&&ringOpen&&pinkyOpen;
+                STATE.hand.open=allOpen; STATE.hand.fist=fist; STATE.hand.pinch=pinch;
+                if(Math.abs(dx)>0.045){STATE.hand.waveGlow=1; STATE.hand.waveSpin=Math.min(1.8,STATE.hand.waveSpin+0.55);}
+                if(introWaiting){ if(fist) startIntro(); return; }
+                if(STATE.mode==='FOCUS'){if(allOpen)setMode('TREE');}
+                else if(pinch){triggerPhotoGrab();}
+                else if(allOpen){setMode('SCATTER');}
+                else if(STATE.mode==='SCATTER'&&!allOpen&&middleOpen&&ringOpen&&pinkyOpen){setMode('TREE');}
+            }else{STATE.hand.detected=false;STATE.hand.open=false;STATE.hand.fist=false;STATE.hand.pinch=false;}
+        }
 
         function createMeteors(){meteorGroup=new THREE.Group();scene.add(meteorGroup);const headGeo=new THREE.SphereGeometry(0.16,10,10);for(let i=0;i<6;i++){const g=new THREE.Group();const head=new THREE.Mesh(headGeo,new THREE.MeshBasicMaterial({color:i%2?0x74e8ff:0xffd879}));const trail=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.2,0,0),new THREE.Vector3(0,0,0)]),new THREE.LineBasicMaterial({color:i%2?0x2a9dff:0xffc45b,transparent:true,opacity:0.8}));g.add(trail,head);meteorGroup.add(g);meteors.push({group:g,start:new THREE.Vector3((Math.random()-.5)*42,9+Math.random()*25,(Math.random()-.5)*18),end:new THREE.Vector3((Math.random()-.5)*4,(Math.random()-.5)*8,(Math.random()-.5)*2),delay:i*.13,t:0});}}
-        function startIntro(){introActive=true;STATE.mode='TREE';STATE.focusTarget=null;meteors.forEach(m=>{m.t=0;m.group.visible=true;});refreshHint();}
+        function armIntroGate(){
+            introWaiting=true; introActive=false; STATE.mode='SCATTER'; STATE.focusTarget=null;
+            meteors.forEach(m=>{m.t=0;m.group.visible=false;});
+            if(meteorGroup)meteorGroup.visible=false;
+            refreshHint();
+        }
+        function startIntro(){
+            introWaiting=false; introActive=true; STATE.mode='TREE'; STATE.focusTarget=null;
+            meteors.forEach(m=>{m.t=0;m.group.visible=true;}); refreshHint();
+        }
         function updateMeteors(dt){if(!meteorGroup)return;if(!introActive){meteorGroup.visible=false;return;}meteorGroup.visible=true;let done=true;meteors.forEach(m=>{m.t+=dt;const k=Math.max(0,Math.min(1,(m.t-m.delay)/1.25));if(k<1)done=false;const e=k*k*(3-2*k);m.group.position.copy(m.start).lerp(m.end,e);m.group.lookAt(m.end);m.group.scale.setScalar(k<.08?0.01:1);});if(done){introActive=false;meteorGroup.visible=false;}}
 
         window.setupEvents=()=>{
@@ -589,7 +619,7 @@ window.addEventListener('keydown', (e) => {
         window.closeDeleteManager=()=>{document.getElementById('delete-manager').classList.add('hidden')}
 
         function animate() {
-            requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),0.05); const et=clock.getElapsedTime(); updateMeteors(dt); STATE.hand.waveGlow=Math.max(0,STATE.hand.waveGlow-dt*1.4); STATE.hand.waveSpin=Math.max(0,STATE.hand.waveSpin-dt*0.75); if(bloomEffect)bloomEffect.strength=(IS_MOBILE?0.7:1.05)+STATE.hand.waveGlow*0.9; if(starLight)starLight.intensity=3.2+STATE.hand.waveGlow*4.0;
+            requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),0.05); const et=clock.getElapsedTime(); updateMeteors(dt); STATE.hand.waveGlow=Math.max(0,STATE.hand.waveGlow-dt*1.4); STATE.hand.waveSpin=Math.max(0,STATE.hand.waveSpin-dt*0.75); if(bloomEffect)bloomEffect.strength=(IS_MOBILE?0.38:0.52)+STATE.hand.waveGlow*0.32; if(starLight)starLight.intensity=1.1+STATE.hand.waveGlow*1.8;
             if(snowInstancedMesh&&STATE.mode==='TREE'){
                 snowInstancedMesh.visible=true;
                 for(let i=0;i<CONFIG.snow.count;i++){
